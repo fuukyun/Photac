@@ -119,8 +119,6 @@ cargo fmt --check
 Photac/
 ├── build.rs                 # Generates photac.ico & precompiles HLSL shaders to DXBC via fxc.exe
 ├── Cargo.toml               # Crate manifest & release profile (LTO, strip, panic=abort)
-├── DESIGN.md                # Visual design notes & color tokens
-├── GEMINI.md                # Codebase context & engineering rules for AI coding agents
 ├── scripts/
 │   └── register-photac.ps1  # HKCU Windows Default Apps registration script
 └── src/

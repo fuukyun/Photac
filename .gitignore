@@ -19,7 +19,8 @@ $RECYCLE.BIN/
 *.swo
 *~
 
-# Local environment & logs
+# Local environment, AI context & logs
 .env
 .env.*
 *.log
+GEMINI.md
