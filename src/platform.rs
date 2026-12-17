@@ -213,7 +213,7 @@ pub fn register_as_default_photo_viewer() -> Result<(), String> {
         use std::os::windows::ffi::OsStrExt;
         use windows::core::PCWSTR;
         use windows::Win32::System::Registry::{
-            RegCloseKey, RegCreateKeyW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, REG_SZ,
+            RegCloseKey, RegCreateKeyW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, REG_DWORD, REG_SZ,
         };
         use windows::Win32::UI::Shell::{
             SHChangeNotify, ShellExecuteW, SHCNE_ASSOCCHANGED, SHCNF_IDLIST,
@@ -265,6 +265,31 @@ pub fn register_as_default_photo_viewer() -> Result<(), String> {
             }
         };
 
+        let set_dword = |subkey: &str, name: &str, value: u32| -> Result<(), String> {
+            let subkey_w = to_wide(subkey);
+            let name_w = to_wide(name);
+            let bytes = value.to_le_bytes();
+
+            unsafe {
+                let mut hkey = HKEY::default();
+                RegCreateKeyW(HKEY_CURRENT_USER, PCWSTR(subkey_w.as_ptr()), &mut hkey)
+                    .ok()
+                    .map_err(|e| format!("Registry create failed ({subkey}): {e}"))?;
+
+                let res = RegSetValueExW(
+                    hkey,
+                    PCWSTR(name_w.as_ptr()),
+                    Some(0),
+                    REG_DWORD,
+                    Some(&bytes),
+                )
+                .ok()
+                .map_err(|e| format!("Registry write failed ({subkey}): {e}"));
+                let _ = RegCloseKey(hkey);
+                res
+            }
+        };
+
         let extensions = [
             ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".ico",
         ];
@@ -309,6 +334,36 @@ pub fn register_as_default_photo_viewer() -> Result<(), String> {
 
         set_sz(r"Software\RegisteredApplications", Some("Photac"), cap_key)?;
 
+        // 4. Register in Control Panel -> Programs and Features (HKCU Uninstall, no admin)
+        let uninstall_key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Photac";
+        let install_dir = exe_clean
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let uninstall_cmd = format!("\"{exe_str}\" --uninstall");
+        let size_kb = std::fs::metadata(&exe_clean)
+            .map(|m| ((m.len() / 1024).max(1)) as u32)
+            .unwrap_or(2048);
+
+        set_sz(uninstall_key, Some("DisplayName"), "Photac")?;
+        set_sz(
+            uninstall_key,
+            Some("DisplayVersion"),
+            env!("CARGO_PKG_VERSION"),
+        )?;
+        set_sz(uninstall_key, Some("Publisher"), "fuukyun")?;
+        set_sz(uninstall_key, Some("DisplayIcon"), &icon_val)?;
+        set_sz(uninstall_key, Some("InstallLocation"), &install_dir)?;
+        set_sz(uninstall_key, Some("UninstallString"), &uninstall_cmd)?;
+        set_sz(
+            uninstall_key,
+            Some("URLInfoAbout"),
+            "https://github.com/fuukyun/Photac",
+        )?;
+        set_dword(uninstall_key, "EstimatedSize", size_kb)?;
+        set_dword(uninstall_key, "NoModify", 1)?;
+        set_dword(uninstall_key, "NoRepair", 1)?;
+
         // Notify Windows Explorer to refresh associations & icons
         unsafe {
             SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
@@ -333,5 +388,84 @@ pub fn register_as_default_photo_viewer() -> Result<(), String> {
     #[cfg(not(windows))]
     {
         Err("Registering as Default Photo Viewer is only supported on Windows".to_owned())
+    }
+}
+
+/// Removes Photac's HKCU file associations and Control Panel Uninstall entry.
+pub fn unregister_photac() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::ffi::OsStr;
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::PCWSTR;
+        use windows::Win32::System::Registry::{
+            RegCloseKey, RegDeleteTreeW, RegDeleteValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER,
+            KEY_SET_VALUE,
+        };
+        use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
+        use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK};
+
+        let to_wide = |s: &str| -> Vec<u16> {
+            OsStr::new(s)
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect()
+        };
+
+        let exe_name = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .unwrap_or_else(|| "photac.exe".to_owned());
+
+        let app_key = format!(r"Software\Classes\Applications\{exe_name}");
+        for subkey in [
+            r"Software\Classes\Photac.Image",
+            &app_key,
+            r"Software\Classes\Applications\photac.exe",
+            r"Software\Photac",
+            r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Photac",
+        ] {
+            let subkey_w = to_wide(subkey);
+            unsafe {
+                let _ = RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(subkey_w.as_ptr()));
+            }
+        }
+
+        let reg_apps_w = to_wide(r"Software\RegisteredApplications");
+        let val_w = to_wide("Photac");
+        unsafe {
+            let mut hkey = HKEY::default();
+            if RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                PCWSTR(reg_apps_w.as_ptr()),
+                Some(0),
+                KEY_SET_VALUE,
+                &mut hkey,
+            )
+            .is_ok()
+            {
+                let _ = RegDeleteValueW(hkey, PCWSTR(val_w.as_ptr()));
+                let _ = RegCloseKey(hkey);
+            }
+
+            SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+
+            let title = to_wide("Photac Uninstalled");
+            let msg = to_wide(
+                "Photac has been unregistered from Windows Programs and file associations.\n\nYou can now delete photac.exe if you no longer need it.",
+            );
+            MessageBoxW(
+                None,
+                PCWSTR(msg.as_ptr()),
+                PCWSTR(title.as_ptr()),
+                MB_OK | MB_ICONINFORMATION,
+            );
+        }
+
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Unregistering is only supported on Windows".to_owned())
     }
 }

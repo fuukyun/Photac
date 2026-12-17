@@ -17,16 +17,17 @@ $progId = "Photac.Image"
 $appKey = "HKCU:\Software\Classes\Applications\photac.exe"
 $progIdKey = "HKCU:\Software\Classes\$progId"
 $capKey = "HKCU:\Software\Photac\Capabilities"
+$uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Photac"
 
 if ($Uninstall) {
-    foreach ($k in @($appKey, $progIdKey, "HKCU:\Software\Photac")) {
+    foreach ($k in @($appKey, $progIdKey, "HKCU:\Software\Photac", $uninstallKey)) {
         if (Test-Path $k) { Remove-Item -Path $k -Recurse -Force }
     }
     $regApps = "HKCU:\Software\RegisteredApplications"
     if (Test-Path $regApps) {
         Remove-ItemProperty -Path $regApps -Name "Photac" -ErrorAction SilentlyContinue
     }
-    Write-Host "Photac file associations removed."
+    Write-Host "Photac file associations and Control Panel entry removed."
     exit 0
 }
 
@@ -59,5 +60,23 @@ foreach ($ext in $extensions) {
 New-Item -Path "HKCU:\Software\RegisteredApplications" -Force | Out-Null
 Set-ItemProperty -Path "HKCU:\Software\RegisteredApplications" -Name "Photac" -Value "Software\Photac\Capabilities"
 
-Write-Host "Registered Photac ($resolvedExe) for Windows 'Open with' and Default Apps."
+# Register in Control Panel -> Programs and Features (HKCU Uninstall, no admin)
+$installDir = Split-Path -Parent $resolvedExe
+$fileItem = Get-Item $resolvedExe
+$version = if ($fileItem.VersionInfo.ProductVersion) { $fileItem.VersionInfo.ProductVersion.Trim() } else { "0.1.2" }
+$sizeKb = [Math]::Max(1, [int]($fileItem.Length / 1024))
+
+New-Item -Path $uninstallKey -Force | Out-Null
+Set-ItemProperty -Path $uninstallKey -Name "DisplayName" -Value "Photac"
+Set-ItemProperty -Path $uninstallKey -Name "DisplayVersion" -Value $version
+Set-ItemProperty -Path $uninstallKey -Name "Publisher" -Value "fuukyun"
+Set-ItemProperty -Path $uninstallKey -Name "DisplayIcon" -Value "`"$resolvedExe`",0"
+Set-ItemProperty -Path $uninstallKey -Name "InstallLocation" -Value $installDir
+Set-ItemProperty -Path $uninstallKey -Name "UninstallString" -Value "`"$resolvedExe`" --uninstall"
+Set-ItemProperty -Path $uninstallKey -Name "URLInfoAbout" -Value "https://github.com/fuukyun/Photac"
+Set-ItemProperty -Path $uninstallKey -Name "EstimatedSize" -Value $sizeKb -Type DWord
+Set-ItemProperty -Path $uninstallKey -Name "NoModify" -Value 1 -Type DWord
+Set-ItemProperty -Path $uninstallKey -Name "NoRepair" -Value 1 -Type DWord
+
+Write-Host "Registered Photac ($resolvedExe) in Control Panel, 'Open with', and Default Apps."
 Write-Host "Open Windows Settings -> Apps -> Default apps -> Photac to set it as default."

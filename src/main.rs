@@ -20,7 +20,12 @@ use std::path::PathBuf;
 
 fn main() {
     updater::cleanup_stale_update_files();
-    let initial_path = std::env::args_os().nth(1).map(PathBuf::from);
+    let initial_arg = std::env::args_os().nth(1);
+    if initial_arg.as_deref() == Some(std::ffi::OsStr::new("--uninstall")) {
+        let _ = platform::unregister_photac();
+        return;
+    }
+    let initial_path = initial_arg.map(PathBuf::from);
     let config = AppConfig::load();
     let icon = theme::build_cat_window_icon();
 
