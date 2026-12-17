@@ -111,6 +111,28 @@ cargo clippy --all-targets
 cargo fmt --check
 ```
 
+### Releasing a New Version
+
+Releases are built and published automatically by [`.github/workflows/release.yml`](.github/workflows/release.yml) when a `v*` tag is pushed.
+
+1. Bump `version` in `Cargo.toml` (e.g., `0.1.0` → `0.2.0`) and sync `Cargo.lock`:
+   ```powershell
+   cargo check
+   ```
+2. Commit the version bump:
+   ```powershell
+   git add Cargo.toml Cargo.lock
+   git commit -m "chore: release v0.2.0"
+   ```
+3. Create and push the matching tag:
+   ```powershell
+   git tag v0.2.0
+   git push origin master
+   git push origin v0.2.0
+   ```
+
+The workflow verifies that the tag matches `Cargo.toml`, runs `cargo test`, compiles `photac.exe` on `windows-latest`, and publishes a GitHub Release with `Photac-<tag>-windows-x64.zip`, standalone `Photac-<tag>-windows-x64.exe`, and `SHA256SUMS.txt`.
+
 ---
 
 ## Project Structure
