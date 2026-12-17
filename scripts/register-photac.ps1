@@ -63,7 +63,7 @@ Set-ItemProperty -Path "HKCU:\Software\RegisteredApplications" -Name "Photac" -V
 # Register in Control Panel -> Programs and Features (HKCU Uninstall, no admin)
 $installDir = Split-Path -Parent $resolvedExe
 $fileItem = Get-Item $resolvedExe
-$version = if ($fileItem.VersionInfo.ProductVersion) { $fileItem.VersionInfo.ProductVersion.Trim() } else { "0.1.2" }
+$version = if ($fileItem.VersionInfo.ProductVersion) { $fileItem.VersionInfo.ProductVersion.Trim() } else { "0.1.3" }
 $sizeKb = [Math]::Max(1, [int]($fileItem.Length / 1024))
 
 New-Item -Path $uninstallKey -Force | Out-Null

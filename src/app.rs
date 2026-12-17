@@ -71,6 +71,7 @@ pub struct PhotacApp {
     pub(crate) rename_buffer: String,
     pub(crate) rename_focus_requested: bool,
     pub(crate) more_menu_open: bool,
+    pub(crate) app_menu_open: bool,
 
     pub(crate) edit_session: Option<EditSession>,
     pub(crate) resize_dialog: ResizeDialog,
@@ -109,6 +110,7 @@ impl PhotacApp {
             rename_buffer: String::new(),
             rename_focus_requested: false,
             more_menu_open: false,
+            app_menu_open: false,
             edit_session: None,
             resize_dialog: ResizeDialog::default(),
             default_viewer_registered: platform::is_registered_default_viewer(),
@@ -123,6 +125,8 @@ impl PhotacApp {
         if let Some(path) = initial_path {
             app.open_path(&path, &ctx);
         }
+        // Silent, non-blocking startup check (once per session)
+        app.updater.start_silent_check(ctx);
 
         app
     }
@@ -619,6 +623,11 @@ impl PhotacApp {
             return;
         }
 
+        if self.app_menu_open && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.app_menu_open = false;
+            return;
+        }
+
         let (ctrl, shift) =
             ctx.input(|i| (i.modifiers.ctrl || i.modifiers.command, i.modifiers.shift));
 
@@ -815,6 +824,8 @@ impl PhotacApp {
         if self.current_image.is_none()
             || self.renaming
             || self.more_menu_open
+            || self.app_menu_open
+            || self.updater.is_busy()
             || self.config.hud_pinned
             || self.edit_session.is_some()
         {

@@ -54,7 +54,10 @@ pub enum UpdateState {
 }
 
 pub enum UpdateEvent {
-    CheckComplete(Result<ReleaseInfo, String>),
+    CheckComplete {
+        result: Result<ReleaseInfo, String>,
+        silent: bool,
+    },
     Progress {
         tag: String,
         downloaded: u64,
@@ -100,15 +103,25 @@ impl Updater {
     }
 
     pub fn start_check(&mut self, ctx: egui::Context) {
+        self.start_check_internal(ctx, false);
+    }
+
+    pub fn start_silent_check(&mut self, ctx: egui::Context) {
+        self.start_check_internal(ctx, true);
+    }
+
+    fn start_check_internal(&mut self, ctx: egui::Context, silent: bool) {
         if self.is_busy() {
             return;
         }
-        self.state = UpdateState::Checking;
+        if !silent {
+            self.state = UpdateState::Checking;
+        }
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
         thread::spawn(move || {
-            let res = fetch_latest_release();
-            let _ = tx.send(UpdateEvent::CheckComplete(res));
+            let result = fetch_latest_release();
+            let _ = tx.send(UpdateEvent::CheckComplete { result, silent });
             ctx.request_repaint();
         });
     }
@@ -228,9 +241,14 @@ impl Updater {
         let mut clear_rx = false;
         while let Ok(ev) = rx.try_recv() {
             match ev {
-                UpdateEvent::CheckComplete(Ok(info)) => {
+                UpdateEvent::CheckComplete {
+                    result: Ok(info),
+                    silent,
+                } => {
                     if is_newer_version(CURRENT_VERSION, &info.tag_name) {
                         self.state = UpdateState::UpdateAvailable(info);
+                    } else if silent {
+                        self.state = UpdateState::Idle;
                     } else {
                         self.state = UpdateState::UpToDate {
                             latest_tag: info.tag_name,
@@ -238,8 +256,15 @@ impl Updater {
                     }
                     clear_rx = true;
                 }
-                UpdateEvent::CheckComplete(Err(e)) => {
-                    self.state = UpdateState::Error(e);
+                UpdateEvent::CheckComplete {
+                    result: Err(e),
+                    silent,
+                } => {
+                    if silent {
+                        self.state = UpdateState::Idle;
+                    } else {
+                        self.state = UpdateState::Error(e);
+                    }
                     clear_rx = true;
                 }
                 UpdateEvent::Progress {

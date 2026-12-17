@@ -747,8 +747,7 @@ impl PhotacApp {
                 self.print_current();
             }
             if do_check_updates {
-                self.config.show_info_panel = true;
-                self.config.save();
+                self.app_menu_open = true;
                 self.updater.start_check(ctx.clone());
             }
             if do_delete {
@@ -942,211 +941,6 @@ impl PhotacApp {
                                 self.config.save();
                             }
                         });
-
-                        ui.add_space(12.0);
-                        section_heading(
-                            ui,
-                            &format!("Photac v{}", env!("CARGO_PKG_VERSION")),
-                            palette,
-                        );
-                        let reg_label = if self.default_viewer_registered {
-                            "Default Viewer Registered (Settings)"
-                        } else {
-                            "Register as Default Photo Viewer"
-                        };
-                        let reg_btn = egui::Button::new(
-                            RichText::new(reg_label)
-                                .size(12.0)
-                                .color(palette.text_primary),
-                        )
-                        .fill(palette.surface_elevated)
-                        .stroke(Stroke::new(1.0_f32, palette.border))
-                        .corner_radius(CornerRadius::same(2))
-                        .min_size(vec2(panel_w - 32.0, 28.0));
-                        if ui
-                            .add(reg_btn)
-                            .on_hover_text(
-                                "Register Photac in Windows Default Apps (HKCU, no admin)",
-                            )
-                            .clicked()
-                        {
-                            self.register_default_viewer();
-                        }
-
-                        ui.add_space(10.0);
-                        section_heading(ui, "Updates & Repair", palette);
-                        let full_w = panel_w - 32.0;
-                        let half_w = ((full_w - 6.0) * 0.5).floor();
-                        let busy = self.updater.is_busy();
-
-                        match &self.updater.state {
-                            UpdateState::Idle => {
-                                ui.label(
-                                    RichText::new(format!(
-                                        "Installed: v{} ({})",
-                                        env!("CARGO_PKG_VERSION"),
-                                        crate::updater::GITHUB_REPO
-                                    ))
-                                    .size(11.5)
-                                    .color(palette.text_muted),
-                                );
-                            }
-                            UpdateState::Checking => {
-                                ui.label(
-                                    RichText::new("Checking GitHub Releases...")
-                                        .size(11.5)
-                                        .color(palette.text_secondary),
-                                );
-                            }
-                            UpdateState::UpToDate { latest_tag } => {
-                                ui.label(
-                                    RichText::new(format!("Up to date ({latest_tag})"))
-                                        .size(11.5)
-                                        .color(palette.text_secondary),
-                                );
-                            }
-                            UpdateState::UpdateAvailable(info) => {
-                                ui.label(
-                                    RichText::new(format!(
-                                        "Update available: {} (current v{})",
-                                        info.tag_name,
-                                        env!("CARGO_PKG_VERSION")
-                                    ))
-                                    .size(11.5)
-                                    .strong()
-                                    .color(palette.accent_primary),
-                                );
-                            }
-                            UpdateState::Downloading {
-                                tag,
-                                downloaded,
-                                total,
-                            } => {
-                                let dl_mb = *downloaded as f64 / (1024.0 * 1024.0);
-                                let status_text = if let Some(t) = total {
-                                    let tot_mb = *t as f64 / (1024.0 * 1024.0);
-                                    format!("Downloading {tag}: {dl_mb:.2} / {tot_mb:.2} MB")
-                                } else {
-                                    format!("Downloading {tag}: {dl_mb:.2} MB")
-                                };
-                                ui.label(
-                                    RichText::new(status_text)
-                                        .size(11.0)
-                                        .monospace()
-                                        .color(palette.text_secondary),
-                                );
-                                let frac = total
-                                    .filter(|t| *t > 0)
-                                    .map(|t| (*downloaded as f32 / t as f32).clamp(0.0, 1.0))
-                                    .unwrap_or(0.0);
-                                let (bar_rect, _) =
-                                    ui.allocate_exact_size(vec2(full_w, 4.0), Sense::hover());
-                                ui.painter().rect_filled(
-                                    bar_rect,
-                                    CornerRadius::ZERO,
-                                    palette.surface_elevated,
-                                );
-                                if frac > 0.0 {
-                                    let fill_rect = Rect::from_min_size(
-                                        bar_rect.min,
-                                        vec2(bar_rect.width() * frac, bar_rect.height()),
-                                    );
-                                    ui.painter().rect_filled(
-                                        fill_rect,
-                                        CornerRadius::ZERO,
-                                        palette.accent_primary,
-                                    );
-                                }
-                            }
-                            UpdateState::Verifying { tag } => {
-                                ui.label(
-                                    RichText::new(format!("Verifying SHA-256 for {tag}..."))
-                                        .size(11.5)
-                                        .color(palette.text_secondary),
-                                );
-                            }
-                            UpdateState::Applying { tag } => {
-                                ui.label(
-                                    RichText::new(format!("Installing {tag} and relaunching..."))
-                                        .size(11.5)
-                                        .color(palette.accent_primary),
-                                );
-                            }
-                            UpdateState::Error(err) => {
-                                ui.label(
-                                    RichText::new(err)
-                                        .size(11.5)
-                                        .color(palette.accent_secondary),
-                                );
-                            }
-                        }
-
-                        ui.add_space(6.0);
-                        let available_release = match &self.updater.state {
-                            UpdateState::UpdateAvailable(info) => Some(info.clone()),
-                            _ => None,
-                        };
-                        let mut trigger_check = false;
-                        let mut trigger_install: Option<Option<crate::updater::ReleaseInfo>> = None;
-
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            ui.add_enabled_ui(!busy, |ui| {
-                                if let Some(rel) = available_release {
-                                    let upd_btn = egui::Button::new(
-                                        RichText::new(format!("Update {}", rel.tag_name))
-                                            .size(11.5)
-                                            .strong()
-                                            .color(palette.text_on_strong),
-                                    )
-                                    .fill(palette.border_strong)
-                                    .stroke(Stroke::new(1.0_f32, palette.border_strong))
-                                    .corner_radius(CornerRadius::same(2))
-                                    .min_size(vec2(half_w, 26.0));
-                                    if ui.add(upd_btn).clicked() {
-                                        trigger_install = Some(Some(rel));
-                                    }
-                                } else {
-                                    let chk_btn = egui::Button::new(
-                                        RichText::new("Check Updates")
-                                            .size(11.5)
-                                            .color(palette.text_primary),
-                                    )
-                                    .fill(palette.surface_elevated)
-                                    .stroke(Stroke::new(1.0_f32, palette.border))
-                                    .corner_radius(CornerRadius::same(2))
-                                    .min_size(vec2(half_w, 26.0));
-                                    if ui.add(chk_btn).clicked() {
-                                        trigger_check = true;
-                                    }
-                                }
-
-                                let repair_btn = egui::Button::new(
-                                    RichText::new("Repair / Reinstall")
-                                        .size(11.5)
-                                        .color(palette.text_primary),
-                                )
-                                .fill(palette.surface_elevated)
-                                .stroke(Stroke::new(1.0_f32, palette.border))
-                                .corner_radius(CornerRadius::same(2))
-                                .min_size(vec2(half_w, 26.0));
-                                if ui
-                                    .add(repair_btn)
-                                    .on_hover_text(
-                                        "Force download & verify latest release, overwriting photac.exe in-place (keeps settings)",
-                                    )
-                                    .clicked()
-                                {
-                                    trigger_install = Some(None);
-                                }
-                            });
-                        });
-
-                        if trigger_check {
-                            self.updater.start_check(ctx.clone());
-                        } else if let Some(rel) = trigger_install {
-                            self.updater.start_install(rel, ctx.clone());
-                        }
                     });
                 });
 
@@ -1272,22 +1066,16 @@ impl PhotacApp {
             });
     }
 
-    pub(crate) fn draw_status_pill(&self, ctx: &egui::Context, palette: &Palette) {
+    pub(crate) fn draw_status_pill(&mut self, ctx: &egui::Context, palette: &Palette) {
         if self.edit_session.is_some() || self.config.show_filmstrip {
             return;
         }
-        let Some(ref img) = self.current_image else {
-            return;
-        };
         let screen = ctx.content_rect();
         let bar_w = screen.width().max(320.0);
         let bar_h = 26.0;
-        let zoom_pct =
-            (self
-                .viewport
-                .current_zoom(self.last_canvas_rect.size(), img.width, img.height)
-                * 100.0)
-                .round() as i32;
+        let mut app_btn_rect = Rect::NOTHING;
+        let mut trigger_check = false;
+        let mut trigger_install: Option<Option<crate::updater::ReleaseInfo>> = None;
 
         Area::new(Id::new("photac_status_pill"))
             .fixed_pos(pos2(0.0, screen.bottom() - bar_h))
@@ -1304,6 +1092,7 @@ impl PhotacApp {
                         ui.set_height(18.0);
                         ui.spacing_mut().item_spacing.x = 4.0;
                         ui.horizontal_centered(|ui| {
+                            // Left zone: Fixed-width image stats (never shifts when right-side update state changes)
                             let (paw_rect, _) =
                                 ui.allocate_exact_size(vec2(13.0, 13.0), Sense::hover());
                             paint_icon(
@@ -1314,87 +1103,291 @@ impl PhotacApp {
                                 palette.accent_primary,
                             );
 
-                            toolbar_separator(ui, palette);
+                            if let Some(ref img) = self.current_image {
+                                let zoom_pct = (self.viewport.current_zoom(
+                                    self.last_canvas_rect.size(),
+                                    img.width,
+                                    img.height,
+                                ) * 100.0)
+                                    .round() as i32;
 
-                            fixed_tabular_cell(
-                                ui,
-                                &format!("{} × {}", img.width, img.height),
-                                FontId::monospace(11.5),
-                                palette.text_secondary,
-                                96.0,
-                                18.0,
-                            );
-                            toolbar_separator(ui, palette);
-                            fixed_tabular_cell(
-                                ui,
-                                &img.metadata.formatted_size(),
-                                FontId::monospace(11.5),
-                                palette.text_secondary,
-                                68.0,
-                                18.0,
-                            );
-                            toolbar_separator(ui, palette);
-                            fixed_tabular_cell(
-                                ui,
-                                &img.metadata.format,
-                                FontId::monospace(11.5),
-                                palette.text_secondary,
-                                44.0,
-                                18.0,
-                            );
-                            toolbar_separator(ui, palette);
-                            fixed_tabular_cell(
-                                ui,
-                                &format!("{zoom_pct}%"),
-                                FontId::monospace(11.5),
-                                palette.text_primary,
-                                48.0,
-                                18.0,
-                            );
-
-                            if self.viewport.rotation.degrees() != 0 {
                                 toolbar_separator(ui, palette);
+
                                 fixed_tabular_cell(
                                     ui,
-                                    &format!("{}°", self.viewport.rotation.degrees()),
+                                    &format!("{} × {}", img.width, img.height),
                                     FontId::monospace(11.5),
                                     palette.text_secondary,
-                                    36.0,
-                                    18.0,
-                                );
-                            }
-                            if img.is_animated() {
-                                toolbar_separator(ui, palette);
-                                rect_segment(
-                                    ui,
-                                    &format!(
-                                        "GIF {}/{}",
-                                        self.viewport.anim_frame + 1,
-                                        img.frame_delays.len()
-                                    ),
-                                    FontId::monospace(11.0),
-                                    palette.surface_elevated,
-                                    Some(palette.border),
-                                    palette.text_primary,
-                                    64.0,
-                                    18.0,
-                                    6.0,
-                                );
-                            }
-                            if self.slideshow_active {
-                                toolbar_separator(ui, palette);
-                                fixed_tabular_cell(
-                                    ui,
-                                    &format!(
-                                        "Slideshow {:.0}s",
-                                        self.config.slideshow_interval_secs
-                                    ),
-                                    FontId::monospace(11.5),
-                                    palette.accent_primary,
                                     96.0,
                                     18.0,
                                 );
+                                toolbar_separator(ui, palette);
+                                fixed_tabular_cell(
+                                    ui,
+                                    &img.metadata.formatted_size(),
+                                    FontId::monospace(11.5),
+                                    palette.text_secondary,
+                                    68.0,
+                                    18.0,
+                                );
+                                toolbar_separator(ui, palette);
+                                fixed_tabular_cell(
+                                    ui,
+                                    &img.metadata.format,
+                                    FontId::monospace(11.5),
+                                    palette.text_secondary,
+                                    44.0,
+                                    18.0,
+                                );
+                                toolbar_separator(ui, palette);
+                                fixed_tabular_cell(
+                                    ui,
+                                    &format!("{zoom_pct}%"),
+                                    FontId::monospace(11.5),
+                                    palette.text_primary,
+                                    48.0,
+                                    18.0,
+                                );
+
+                                if self.viewport.rotation.degrees() != 0 {
+                                    toolbar_separator(ui, palette);
+                                    fixed_tabular_cell(
+                                        ui,
+                                        &format!("{}°", self.viewport.rotation.degrees()),
+                                        FontId::monospace(11.5),
+                                        palette.text_secondary,
+                                        36.0,
+                                        18.0,
+                                    );
+                                }
+                                if img.is_animated() {
+                                    toolbar_separator(ui, palette);
+                                    rect_segment(
+                                        ui,
+                                        &format!(
+                                            "GIF {}/{}",
+                                            self.viewport.anim_frame + 1,
+                                            img.frame_delays.len()
+                                        ),
+                                        FontId::monospace(11.0),
+                                        palette.surface_elevated,
+                                        Some(palette.border),
+                                        palette.text_primary,
+                                        64.0,
+                                        18.0,
+                                        6.0,
+                                    );
+                                }
+                                if self.slideshow_active {
+                                    toolbar_separator(ui, palette);
+                                    fixed_tabular_cell(
+                                        ui,
+                                        &format!(
+                                            "Slideshow {:.0}s",
+                                            self.config.slideshow_interval_secs
+                                        ),
+                                        FontId::monospace(11.5),
+                                        palette.accent_primary,
+                                        96.0,
+                                        18.0,
+                                    );
+                                }
                             }
+
+                            // Right-anchored zone: App version button + inline update status/action
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+
+                                // Always-visible compact app info trigger ("Photac vX.Y.Z")
+                                let ver_text = format!("Photac v{}", env!("CARGO_PKG_VERSION"));
+                                let ver_font = FontId::monospace(11.0);
+                                let ver_galley = ui.painter().layout_no_wrap(
+                                    ver_text,
+                                    ver_font,
+                                    palette.text_secondary,
+                                );
+                                let ver_w = (ver_galley.size().x + 12.0).ceil().max(88.0);
+                                let (ver_rect, ver_resp) =
+                                    ui.allocate_exact_size(vec2(ver_w, 18.0), Sense::click());
+                                app_btn_rect = ver_rect;
+                                if ui.is_rect_visible(ver_rect) {
+                                    let active = self.app_menu_open;
+                                    let hovered = ver_resp.hovered();
+                                    let painter = ui.painter();
+                                    if active || hovered {
+                                        painter.rect(
+                                            ver_rect,
+                                            CornerRadius::same(2),
+                                            if active {
+                                                palette.surface_elevated
+                                            } else {
+                                                palette.surface_hover
+                                            },
+                                            Stroke::new(1.0_f32, palette.border),
+                                            egui::StrokeKind::Inside,
+                                        );
+                                    }
+                                    let pos = centered_galley_pos(ver_rect, &ver_galley);
+                                    painter.galley(pos, ver_galley, palette.text_secondary);
+                                }
+                                if ver_resp
+                                    .on_hover_text("App info, updates & repair")
+                                    .clicked()
+                                {
+                                    self.app_menu_open = !self.app_menu_open;
+                                }
+
+                                // Contextual inline update action / progress / retry
+                                match &self.updater.state {
+                                    UpdateState::UpdateAvailable(info) => {
+                                        let rel = info.clone();
+                                        let label = format!("Update to {}", rel.tag_name);
+                                        let font = FontId::monospace(11.0);
+                                        let fg = Color32::from_rgb(0x1C, 0x15, 0x14);
+                                        let galley = ui.painter().layout_no_wrap(label, font, fg);
+                                        let btn_w = (galley.size().x + 14.0).ceil();
+                                        let (btn_rect, btn_resp) = ui
+                                            .allocate_exact_size(vec2(btn_w, 18.0), Sense::click());
+                                        if ui.is_rect_visible(btn_rect) {
+                                            let bg = if btn_resp.hovered() {
+                                                palette.accent_primary.gamma_multiply(0.90)
+                                            } else {
+                                                palette.accent_primary
+                                            };
+                                            let painter = ui.painter();
+                                            painter.rect_filled(
+                                                btn_rect,
+                                                CornerRadius::same(2),
+                                                bg,
+                                            );
+                                            let pos = centered_galley_pos(btn_rect, &galley);
+                                            painter.galley(pos, galley, fg);
+                                        }
+                                        if btn_resp
+                                            .on_hover_text(
+                                                "Download, verify SHA-256, update in-place & restart",
+                                            )
+                                            .clicked()
+                                        {
+                                            trigger_install = Some(Some(rel));
+                                        }
+                                    }
+                                    UpdateState::Downloading {
+                                        downloaded, total, ..
+                                    } => {
+                                        let pct_str = if let Some(t) = total.filter(|t| *t > 0) {
+                                            let pct = ((*downloaded as f64 / t as f64) * 100.0)
+                                                .clamp(0.0, 100.0)
+                                                .round() as u32;
+                                            format!("Downloading {pct:>3}%")
+                                        } else {
+                                            let mb = *downloaded as f64 / (1024.0 * 1024.0);
+                                            format!("Downloading {mb:.1}MB")
+                                        };
+                                        fixed_tabular_cell(
+                                            ui,
+                                            &pct_str,
+                                            FontId::monospace(11.0),
+                                            palette.accent_primary,
+                                            116.0,
+                                            18.0,
+                                        );
+                                        let frac = total
+                                            .filter(|t| *t > 0)
+                                            .map(|t| (*downloaded as f32 / t as f32).clamp(0.0, 1.0))
+                                            .unwrap_or(0.0);
+                                        let (bar_rect, _) =
+                                            ui.allocate_exact_size(vec2(48.0, 4.0), Sense::hover());
+                                        ui.painter().rect_filled(
+                                            bar_rect,
+                                            CornerRadius::ZERO,
+                                            palette.surface_elevated,
+                                        );
+                                        if frac > 0.0 {
+                                            ui.painter().rect_filled(
+                                                Rect::from_min_size(
+                                                    bar_rect.min,
+                                                    vec2(bar_rect.width() * frac, bar_rect.height()),
+                                                ),
+                                                CornerRadius::ZERO,
+                                                palette.accent_primary,
+                                            );
+                                        }
+                                    }
+                                    UpdateState::Verifying { .. } => {
+                                        fixed_tabular_cell(
+                                            ui,
+                                            "Verifying SHA-256...",
+                                            FontId::monospace(11.0),
+                                            palette.text_secondary,
+                                            128.0,
+                                            18.0,
+                                        );
+                                    }
+                                    UpdateState::Applying { .. } => {
+                                        fixed_tabular_cell(
+                                            ui,
+                                            "Restarting to update...",
+                                            FontId::monospace(11.0),
+                                            palette.accent_primary,
+                                            140.0,
+                                            18.0,
+                                        );
+                                    }
+                                    UpdateState::Error(err) => {
+                                        let err_tip = err.clone();
+                                        let (retry_rect, retry_resp) =
+                                            ui.allocate_exact_size(vec2(48.0, 18.0), Sense::click());
+                                        if ui.is_rect_visible(retry_rect) {
+                                            let painter = ui.painter();
+                                            painter.rect(
+                                                retry_rect,
+                                                CornerRadius::same(2),
+                                                if retry_resp.hovered() {
+                                                    palette.surface_hover
+                                                } else {
+                                                    palette.surface_elevated
+                                                },
+                                                Stroke::new(1.0_f32, palette.accent_secondary),
+                                                egui::StrokeKind::Inside,
+                                            );
+                                            let g = painter.layout_no_wrap(
+                                                "Retry".to_owned(),
+                                                FontId::monospace(10.5),
+                                                palette.accent_secondary,
+                                            );
+                                            let pos = centered_galley_pos(retry_rect, &g);
+                                            painter.galley(pos, g, palette.accent_secondary);
+                                        }
+                                        if retry_resp.on_hover_text(&err_tip).clicked() {
+                                            trigger_check = true;
+                                        }
+                                        let (err_rect, err_resp) =
+                                            ui.allocate_exact_size(vec2(92.0, 18.0), Sense::hover());
+                                        if ui.is_rect_visible(err_rect) {
+                                            let g = ui.painter().layout_no_wrap(
+                                                "Update failed".to_owned(),
+                                                FontId::monospace(11.0),
+                                                palette.accent_secondary,
+                                            );
+                                            let pos = centered_galley_pos(err_rect, &g);
+                                            ui.painter().galley(pos, g, palette.accent_secondary);
+                                        }
+                                        err_resp.on_hover_text(err_tip);
+                                    }
+                                    UpdateState::Checking => {
+                                        fixed_tabular_cell(
+                                            ui,
+                                            "Checking...",
+                                            FontId::monospace(11.0),
+                                            palette.text_muted,
+                                            76.0,
+                                            18.0,
+                                        );
+                                    }
+                                    UpdateState::Idle | UpdateState::UpToDate { .. } => {}
+                                }
+                            });
                         });
                     });
 
@@ -1406,7 +1399,236 @@ impl PhotacApp {
                     ],
                     Stroke::new(1.0_f32, palette.border),
                 );
+
+                if resp.response.hovered() {
+                    self.last_hud_activity = Instant::now();
+                }
             });
+
+        // App Info & Updates popover anchored above the bottom-right "Photac vX.Y.Z" button
+        if self.app_menu_open && app_btn_rect != Rect::NOTHING {
+            let pop_w = 248.0;
+            let pop_x = (screen.right() - pop_w - 6.0).max(4.0);
+            let mut close_pop = false;
+            let mut pop_rect = Rect::NOTHING;
+            let mut do_register = false;
+            let busy = self.updater.is_busy();
+
+            Area::new(Id::new("photac_app_popover"))
+                .anchor(
+                    Align2::RIGHT_BOTTOM,
+                    vec2(-(screen.right() - (pop_x + pop_w)), -(bar_h + 4.0)),
+                )
+                .order(Order::Tooltip)
+                .fade_in(false)
+                .show(ctx, |ui| {
+                    let frame_resp = Frame::new()
+                        .fill(palette.surface)
+                        .stroke(Stroke::new(1.0_f32, palette.border))
+                        .corner_radius(CornerRadius::same(2))
+                        .inner_margin(Margin::same(10))
+                        .shadow(Shadow::NONE)
+                        .show(ui, |ui| {
+                            let inner_w = pop_w - 20.0;
+                            ui.set_width(inner_w);
+
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(format!("Photac v{}", env!("CARGO_PKG_VERSION")))
+                                        .size(13.0)
+                                        .strong()
+                                        .color(palette.text_primary),
+                                );
+                            });
+                            let repo_url = format!("https://github.com/{}", crate::updater::GITHUB_REPO);
+                            if ui
+                                .add(
+                                    egui::Label::new(
+                                        RichText::new(format!("github.com/{}", crate::updater::GITHUB_REPO))
+                                            .size(11.5)
+                                            .monospace()
+                                            .color(palette.text_muted),
+                                    )
+                                    .sense(Sense::click()),
+                                )
+                                .on_hover_text("Open GitHub repository")
+                                .clicked()
+                            {
+                                ctx.open_url(egui::OpenUrl::new_tab(repo_url));
+                                close_pop = true;
+                            }
+
+                            ui.add_space(4.0);
+                            match &self.updater.state {
+                                UpdateState::Idle => {}
+                                UpdateState::Checking => {
+                                    ui.label(
+                                        RichText::new("Checking GitHub Releases...")
+                                            .size(11.5)
+                                            .color(palette.text_secondary),
+                                    );
+                                }
+                                UpdateState::UpToDate { latest_tag } => {
+                                    ui.label(
+                                        RichText::new(format!("Up to date ({latest_tag})"))
+                                            .size(11.5)
+                                            .color(palette.text_secondary),
+                                    );
+                                }
+                                UpdateState::UpdateAvailable(info) => {
+                                    ui.label(
+                                        RichText::new(format!("Update available: {}", info.tag_name))
+                                            .size(11.5)
+                                            .strong()
+                                            .color(palette.accent_primary),
+                                    );
+                                }
+                                UpdateState::Downloading {
+                                    tag,
+                                    downloaded,
+                                    total,
+                                } => {
+                                    let dl_mb = *downloaded as f64 / (1024.0 * 1024.0);
+                                    let txt = if let Some(t) = total {
+                                        let tot_mb = *t as f64 / (1024.0 * 1024.0);
+                                        format!("Downloading {tag}: {dl_mb:.2} / {tot_mb:.2} MB")
+                                    } else {
+                                        format!("Downloading {tag}: {dl_mb:.2} MB")
+                                    };
+                                    ui.label(
+                                        RichText::new(txt)
+                                            .size(11.0)
+                                            .monospace()
+                                            .color(palette.text_secondary),
+                                    );
+                                }
+                                UpdateState::Verifying { tag } => {
+                                    ui.label(
+                                        RichText::new(format!("Verifying SHA-256 ({tag})..."))
+                                            .size(11.5)
+                                            .color(palette.text_secondary),
+                                    );
+                                }
+                                UpdateState::Applying { tag } => {
+                                    ui.label(
+                                        RichText::new(format!("Installing {tag} and restarting..."))
+                                            .size(11.5)
+                                            .color(palette.accent_primary),
+                                    );
+                                }
+                                UpdateState::Error(err) => {
+                                    ui.label(
+                                        RichText::new(err)
+                                            .size(11.5)
+                                            .color(palette.accent_secondary),
+                                    );
+                                }
+                            }
+
+                            ui.separator();
+
+                            let available_release = match &self.updater.state {
+                                UpdateState::UpdateAvailable(info) => Some(info.clone()),
+                                _ => None,
+                            };
+
+                            ui.add_enabled_ui(!busy, |ui| {
+                                if let Some(rel) = available_release {
+                                    let upd_btn = egui::Button::new(
+                                        RichText::new(format!("Update to {} & Restart", rel.tag_name))
+                                            .size(12.0)
+                                            .strong()
+                                            .color(Color32::from_rgb(0x1C, 0x15, 0x14)),
+                                    )
+                                    .fill(palette.accent_primary)
+                                    .stroke(Stroke::new(1.0_f32, palette.accent_primary))
+                                    .corner_radius(CornerRadius::same(2))
+                                    .min_size(vec2(inner_w, 26.0));
+                                    if ui.add(upd_btn).clicked() {
+                                        trigger_install = Some(Some(rel));
+                                    }
+                                } else {
+                                    let chk_btn = egui::Button::new(
+                                        RichText::new("Check for Updates")
+                                            .size(12.0)
+                                            .color(palette.text_primary),
+                                    )
+                                    .fill(palette.surface_elevated)
+                                    .stroke(Stroke::new(1.0_f32, palette.border))
+                                    .corner_radius(CornerRadius::same(2))
+                                    .min_size(vec2(inner_w, 26.0));
+                                    if ui.add(chk_btn).clicked() {
+                                        trigger_check = true;
+                                    }
+                                }
+
+                                ui.add_space(4.0);
+                                let repair_btn = egui::Button::new(
+                                    RichText::new("Repair / Reinstall")
+                                        .size(12.0)
+                                        .color(palette.text_primary),
+                                )
+                                .fill(palette.surface_elevated)
+                                .stroke(Stroke::new(1.0_f32, palette.border))
+                                .corner_radius(CornerRadius::same(2))
+                                .min_size(vec2(inner_w, 26.0));
+                                if ui
+                                    .add(repair_btn)
+                                    .on_hover_text(
+                                        "Force download & verify latest release, overwriting photac.exe in-place (keeps settings)",
+                                    )
+                                    .clicked()
+                                {
+                                    trigger_install = Some(None);
+                                }
+
+                                ui.add_space(4.0);
+                                let reg_label = if self.default_viewer_registered {
+                                    "Default Viewer Registered (Settings)"
+                                } else {
+                                    "Register as Default Photo Viewer"
+                                };
+                                let reg_btn = egui::Button::new(
+                                    RichText::new(reg_label)
+                                        .size(11.5)
+                                        .color(palette.text_secondary),
+                                )
+                                .fill(Color32::TRANSPARENT)
+                                .stroke(Stroke::new(1.0_f32, palette.border))
+                                .corner_radius(CornerRadius::same(2))
+                                .min_size(vec2(inner_w, 24.0));
+                                if ui.add(reg_btn).clicked() {
+                                    do_register = true;
+                                    close_pop = true;
+                                }
+                            });
+                        });
+                    pop_rect = frame_resp.response.rect;
+                    if frame_resp.response.hovered() {
+                        self.last_hud_activity = Instant::now();
+                    }
+                });
+
+            if ctx.input(|i| i.pointer.any_pressed()) {
+                if let Some(pos) = ctx.input(|i| i.pointer.interact_pos()) {
+                    if !pop_rect.contains(pos) && !app_btn_rect.contains(pos) {
+                        close_pop = true;
+                    }
+                }
+            }
+            if close_pop {
+                self.app_menu_open = false;
+            }
+            if do_register {
+                self.register_default_viewer();
+            }
+        }
+
+        if trigger_check {
+            self.updater.start_check(ctx.clone());
+        } else if let Some(rel) = trigger_install {
+            self.updater.start_install(rel, ctx.clone());
+        }
     }
 
     pub(crate) fn draw_toast(&mut self, ctx: &egui::Context, palette: &Palette) {
