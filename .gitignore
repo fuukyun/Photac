@@ -1,0 +1,25 @@
+# Rust / Cargo build artifacts & release outputs
+/target/
+/dist/
+**/*.rs.bk
+*.pdb
+
+# Windows / OS junk
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+.DS_Store
+
+# IDE & editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Local environment & logs
+.env
+.env.*
+*.log
