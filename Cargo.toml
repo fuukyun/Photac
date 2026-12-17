@@ -1,6 +1,6 @@
 [package]
 name = "photac"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Lightweight, native Windows Photo Viewer replacement for cat lovers"
 
