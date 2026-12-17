@@ -5,6 +5,7 @@ use crate::ui::{
     centered_galley_pos, fixed_tabular_cell, kv_row, rect_segment, section_heading,
     toolbar_separator, truncate_text_to_width,
 };
+use crate::updater::UpdateState;
 use egui::{
     pos2, vec2, Align, Align2, Area, Color32, CornerRadius, FontId, Frame, Id, Key, Layout, Margin,
     Order, Rect, RichText, ScrollArea, Sense, Shadow, Stroke, Ui,
@@ -576,6 +577,7 @@ impl PhotacApp {
             let mut do_explorer = false;
             let mut do_wallpaper = false;
             let mut do_print = false;
+            let mut do_check_updates = false;
             let mut do_delete = false;
 
             Area::new(Id::new("photac_more_menu"))
@@ -687,6 +689,16 @@ impl PhotacApp {
                                 do_print = true;
                                 close_menu = true;
                             }
+                            if menu_item(
+                                ui,
+                                IconKind::Info,
+                                "Check for Updates / Repair",
+                                "",
+                                false,
+                            ) {
+                                do_check_updates = true;
+                                close_menu = true;
+                            }
                             ui.separator();
                             if menu_item(
                                 ui,
@@ -733,6 +745,11 @@ impl PhotacApp {
             }
             if do_print {
                 self.print_current();
+            }
+            if do_check_updates {
+                self.config.show_info_panel = true;
+                self.config.save();
+                self.updater.start_check(ctx.clone());
             }
             if do_delete {
                 self.delete_current(ctx);
@@ -954,6 +971,181 @@ impl PhotacApp {
                             .clicked()
                         {
                             self.register_default_viewer();
+                        }
+
+                        ui.add_space(10.0);
+                        section_heading(ui, "Updates & Repair", palette);
+                        let full_w = panel_w - 32.0;
+                        let half_w = ((full_w - 6.0) * 0.5).floor();
+                        let busy = self.updater.is_busy();
+
+                        match &self.updater.state {
+                            UpdateState::Idle => {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "Installed: v{} ({})",
+                                        env!("CARGO_PKG_VERSION"),
+                                        crate::updater::GITHUB_REPO
+                                    ))
+                                    .size(11.5)
+                                    .color(palette.text_muted),
+                                );
+                            }
+                            UpdateState::Checking => {
+                                ui.label(
+                                    RichText::new("Checking GitHub Releases...")
+                                        .size(11.5)
+                                        .color(palette.text_secondary),
+                                );
+                            }
+                            UpdateState::UpToDate { latest_tag } => {
+                                ui.label(
+                                    RichText::new(format!("Up to date ({latest_tag})"))
+                                        .size(11.5)
+                                        .color(palette.text_secondary),
+                                );
+                            }
+                            UpdateState::UpdateAvailable(info) => {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "Update available: {} (current v{})",
+                                        info.tag_name,
+                                        env!("CARGO_PKG_VERSION")
+                                    ))
+                                    .size(11.5)
+                                    .strong()
+                                    .color(palette.accent_primary),
+                                );
+                            }
+                            UpdateState::Downloading {
+                                tag,
+                                downloaded,
+                                total,
+                            } => {
+                                let dl_mb = *downloaded as f64 / (1024.0 * 1024.0);
+                                let status_text = if let Some(t) = total {
+                                    let tot_mb = *t as f64 / (1024.0 * 1024.0);
+                                    format!("Downloading {tag}: {dl_mb:.2} / {tot_mb:.2} MB")
+                                } else {
+                                    format!("Downloading {tag}: {dl_mb:.2} MB")
+                                };
+                                ui.label(
+                                    RichText::new(status_text)
+                                        .size(11.0)
+                                        .monospace()
+                                        .color(palette.text_secondary),
+                                );
+                                let frac = total
+                                    .filter(|t| *t > 0)
+                                    .map(|t| (*downloaded as f32 / t as f32).clamp(0.0, 1.0))
+                                    .unwrap_or(0.0);
+                                let (bar_rect, _) =
+                                    ui.allocate_exact_size(vec2(full_w, 4.0), Sense::hover());
+                                ui.painter().rect_filled(
+                                    bar_rect,
+                                    CornerRadius::ZERO,
+                                    palette.surface_elevated,
+                                );
+                                if frac > 0.0 {
+                                    let fill_rect = Rect::from_min_size(
+                                        bar_rect.min,
+                                        vec2(bar_rect.width() * frac, bar_rect.height()),
+                                    );
+                                    ui.painter().rect_filled(
+                                        fill_rect,
+                                        CornerRadius::ZERO,
+                                        palette.accent_primary,
+                                    );
+                                }
+                            }
+                            UpdateState::Verifying { tag } => {
+                                ui.label(
+                                    RichText::new(format!("Verifying SHA-256 for {tag}..."))
+                                        .size(11.5)
+                                        .color(palette.text_secondary),
+                                );
+                            }
+                            UpdateState::Applying { tag } => {
+                                ui.label(
+                                    RichText::new(format!("Installing {tag} and relaunching..."))
+                                        .size(11.5)
+                                        .color(palette.accent_primary),
+                                );
+                            }
+                            UpdateState::Error(err) => {
+                                ui.label(
+                                    RichText::new(err)
+                                        .size(11.5)
+                                        .color(palette.accent_secondary),
+                                );
+                            }
+                        }
+
+                        ui.add_space(6.0);
+                        let available_release = match &self.updater.state {
+                            UpdateState::UpdateAvailable(info) => Some(info.clone()),
+                            _ => None,
+                        };
+                        let mut trigger_check = false;
+                        let mut trigger_install: Option<Option<crate::updater::ReleaseInfo>> = None;
+
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            ui.add_enabled_ui(!busy, |ui| {
+                                if let Some(rel) = available_release {
+                                    let upd_btn = egui::Button::new(
+                                        RichText::new(format!("Update {}", rel.tag_name))
+                                            .size(11.5)
+                                            .strong()
+                                            .color(palette.text_on_strong),
+                                    )
+                                    .fill(palette.border_strong)
+                                    .stroke(Stroke::new(1.0_f32, palette.border_strong))
+                                    .corner_radius(CornerRadius::same(2))
+                                    .min_size(vec2(half_w, 26.0));
+                                    if ui.add(upd_btn).clicked() {
+                                        trigger_install = Some(Some(rel));
+                                    }
+                                } else {
+                                    let chk_btn = egui::Button::new(
+                                        RichText::new("Check Updates")
+                                            .size(11.5)
+                                            .color(palette.text_primary),
+                                    )
+                                    .fill(palette.surface_elevated)
+                                    .stroke(Stroke::new(1.0_f32, palette.border))
+                                    .corner_radius(CornerRadius::same(2))
+                                    .min_size(vec2(half_w, 26.0));
+                                    if ui.add(chk_btn).clicked() {
+                                        trigger_check = true;
+                                    }
+                                }
+
+                                let repair_btn = egui::Button::new(
+                                    RichText::new("Repair / Reinstall")
+                                        .size(11.5)
+                                        .color(palette.text_primary),
+                                )
+                                .fill(palette.surface_elevated)
+                                .stroke(Stroke::new(1.0_f32, palette.border))
+                                .corner_radius(CornerRadius::same(2))
+                                .min_size(vec2(half_w, 26.0));
+                                if ui
+                                    .add(repair_btn)
+                                    .on_hover_text(
+                                        "Force download & verify latest release, overwriting photac.exe in-place (keeps settings)",
+                                    )
+                                    .clicked()
+                                {
+                                    trigger_install = Some(None);
+                                }
+                            });
+                        });
+
+                        if trigger_check {
+                            self.updater.start_check(ctx.clone());
+                        } else if let Some(rel) = trigger_install {
+                            self.updater.start_install(rel, ctx.clone());
                         }
                     });
                 });

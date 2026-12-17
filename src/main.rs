@@ -10,6 +10,7 @@ mod metadata;
 mod platform;
 mod theme;
 mod ui;
+mod updater;
 mod viewport;
 
 use app::PhotacApp;
@@ -18,6 +19,7 @@ use d3d11_backend::WindowConfig;
 use std::path::PathBuf;
 
 fn main() {
+    updater::cleanup_stale_update_files();
     let initial_path = std::env::args_os().nth(1).map(PathBuf::from);
     let config = AppConfig::load();
     let icon = theme::build_cat_window_icon();

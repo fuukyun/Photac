@@ -12,6 +12,7 @@ use crate::theme::{apply_theme, configure_fonts, Palette};
 use crate::ui::draw_checkerboard;
 use crate::ui::editor_ui::EditSession;
 use crate::ui::resize_modal::ResizeDialog;
+use crate::updater::{self, Updater};
 use crate::viewport::ViewportState;
 use egui::{
     vec2, CursorIcon, Frame, Key, Margin, Pos2, Rect, RichText, Sense, TextureHandle,
@@ -74,6 +75,7 @@ pub struct PhotacApp {
     pub(crate) edit_session: Option<EditSession>,
     pub(crate) resize_dialog: ResizeDialog,
     pub(crate) default_viewer_registered: bool,
+    pub(crate) updater: Updater,
 
     pub(crate) last_mouse_pos: Option<Pos2>,
     pub(crate) last_hud_activity: Instant,
@@ -110,6 +112,7 @@ impl PhotacApp {
             edit_session: None,
             resize_dialog: ResizeDialog::default(),
             default_viewer_registered: platform::is_registered_default_viewer(),
+            updater: Updater::default(),
             last_mouse_pos: None,
             last_hud_activity: now,
             last_frame_time: now,
@@ -792,6 +795,19 @@ impl PhotacApp {
             let name = format!("thumb:{}", thumb.path.display());
             let handle = ctx.load_texture(name, thumb.image, TextureOptions::LINEAR);
             self.thumbnails.insert(thumb.path, handle);
+        }
+
+        self.updater.poll();
+        if let Some(exe_path) = self.updater.pending_relaunch.take() {
+            self.config.save();
+            let current_img = self.folder.current_path().map(Path::to_path_buf);
+            match updater::relaunch_executable(&exe_path, current_img.as_deref()) {
+                Ok(()) => ctx.send_viewport_cmd(ViewportCommand::Close),
+                Err(e) => {
+                    self.updater.state = updater::UpdateState::Error(e.clone());
+                    self.show_toast(e, true);
+                }
+            }
         }
     }
 
