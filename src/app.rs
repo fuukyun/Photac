@@ -21,7 +21,7 @@ use egui::{
 use image::RgbaImage;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 pub(crate) const HUD_IDLE_HIDE_SECS: f32 = 2.8;
@@ -77,6 +77,8 @@ pub struct PhotacApp {
     pub(crate) resize_dialog: ResizeDialog,
     pub(crate) default_viewer_registered: bool,
     pub(crate) updater: Updater,
+    pending_open_dialog: Option<mpsc::Receiver<Option<PathBuf>>>,
+    pending_save_dialog: Option<(mpsc::Receiver<Option<PathBuf>>, RgbaImage)>,
 
     pub(crate) last_mouse_pos: Option<Pos2>,
     pub(crate) last_hud_activity: Instant,
@@ -115,6 +117,8 @@ impl PhotacApp {
             resize_dialog: ResizeDialog::default(),
             default_viewer_registered: platform::is_registered_default_viewer(),
             updater: Updater::default(),
+            pending_open_dialog: None,
+            pending_save_dialog: None,
             last_mouse_pos: None,
             last_hud_activity: now,
             last_frame_time: now,
@@ -244,6 +248,9 @@ impl PhotacApp {
     }
 
     pub(crate) fn save_as_dialog(&mut self, ctx: &egui::Context) {
+        if self.pending_save_dialog.is_some() {
+            return;
+        }
         let Some(rendered) = self.render_full_res_edited() else {
             return;
         };
@@ -263,20 +270,16 @@ impl PhotacApp {
             }
         }
 
-        if let Some(dest) = dialog.save_file() {
-            match save_rgba_to_path(&rendered, &dest) {
-                Ok(()) => {
-                    self.edit_session = None;
-                    self.open_path(&dest, ctx);
-                    let name = dest
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    self.show_toast(format!("Exported {name}"), false);
-                }
-                Err(e) => self.show_toast(e, true),
-            }
-        }
+        let (tx, rx) = mpsc::channel();
+        let ctx_clone = ctx.clone();
+        self.pending_save_dialog = Some((rx, rendered));
+        let _ = std::thread::Builder::new()
+            .name("photac-save-dialog".into())
+            .spawn(move || {
+                let picked = dialog.save_file();
+                let _ = tx.send(picked);
+                ctx_clone.request_repaint();
+            });
     }
 
     pub(crate) fn open_resize_dialog(&mut self) {
@@ -366,15 +369,26 @@ impl PhotacApp {
     }
 
     pub(crate) fn open_file_dialog(&mut self, ctx: &egui::Context) {
+        if self.pending_open_dialog.is_some() {
+            return;
+        }
         let mut dialog = rfd::FileDialog::new()
             .set_title("Open Photo — Photac")
             .add_filter("Images", SUPPORTED_EXTENSIONS);
         if let Some(cur) = self.folder.current_path().and_then(|p| p.parent()) {
             dialog = dialog.set_directory(cur);
         }
-        if let Some(path) = dialog.pick_file() {
-            self.open_path(&path, ctx);
-        }
+
+        let (tx, rx) = mpsc::channel();
+        let ctx_clone = ctx.clone();
+        self.pending_open_dialog = Some(rx);
+        let _ = std::thread::Builder::new()
+            .name("photac-open-dialog".into())
+            .spawn(move || {
+                let picked = dialog.pick_file();
+                let _ = tx.send(picked);
+                ctx_clone.request_repaint();
+            });
     }
 
     pub(crate) fn load_current_image(&mut self, ctx: &egui::Context) {
@@ -807,6 +821,43 @@ impl PhotacApp {
             let name = format!("thumb:{}", thumb.path.display());
             let handle = ctx.load_texture(name, thumb.image, TextureOptions::LINEAR);
             self.thumbnails.insert(thumb.path, handle);
+        }
+
+        if let Some(ref rx) = self.pending_open_dialog {
+            match rx.try_recv() {
+                Ok(Some(path)) => {
+                    self.pending_open_dialog = None;
+                    self.open_path(&path, ctx);
+                }
+                Ok(None) | Err(mpsc::TryRecvError::Disconnected) => {
+                    self.pending_open_dialog = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
+
+        if let Some((ref rx, _)) = self.pending_save_dialog {
+            match rx.try_recv() {
+                Ok(Some(dest)) => {
+                    let (_, rendered) = self.pending_save_dialog.take().unwrap();
+                    match save_rgba_to_path(&rendered, &dest) {
+                        Ok(()) => {
+                            self.edit_session = None;
+                            self.open_path(&dest, ctx);
+                            let name = dest
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            self.show_toast(format!("Exported {name}"), false);
+                        }
+                        Err(e) => self.show_toast(e, true),
+                    }
+                }
+                Ok(None) | Err(mpsc::TryRecvError::Disconnected) => {
+                    self.pending_save_dialog = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
         }
 
         self.updater.poll();
