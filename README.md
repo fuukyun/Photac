@@ -29,22 +29,17 @@ A fast, lightweight, native Windows photo viewer and quick editor written in Rus
 - Direct3D 11-capable GPU (virtually all Windows 10/11 systems)
 
 ### Installation
-1. Download the latest `photac.exe` from the **Releases** page (or build from source below).
-2. Place `photac.exe` in a permanent folder (e.g., `C:\Tools\Photac\`).
-3. *(Optional)* Register Photac as a Windows Default Photo Viewer (no admin privileges required):
-   - Launch `photac.exe` and click **Register as Windows Default Photo Viewer**, or run:
-     ```powershell
-     .\scripts\register-photac.ps1
-     ```
-   - Open **Windows Settings → Apps → Default apps → Photac** and assign your preferred image extensions.
-   - To uninstall registry entries later, run `.\scripts\register-photac.ps1 -Uninstall`.
+1. Download the latest `Photac-vX.Y.Z-windows-x64.zip` (or standalone `.exe`) from the [Releases](https://github.com/fuukyun/Photac/releases) page.
+2. Extract `photac.exe` to any permanent folder (for example, `C:\Tools\Photac\`).
+3. *(Optional)* Set Photac as your default photo viewer (no admin rights needed):
+   - Open `photac.exe` and click **Register as Windows Default Photo Viewer** (or click `Photac vX.Y.Z` on the bottom-right status bar → **Register as Default Photo Viewer**).
+   - Then open **Windows Settings → Apps → Default apps → Photac** and choose the image formats you want Photac to open.
+   - To uninstall later, remove **Photac** from **Control Panel → Programs and Features** (or **Settings → Installed apps**).
 
 ### Basic Usage
-- **Open a photo**: Double-click an associated image, drag and drop a file/folder onto the window, press `Ctrl+O`, or run:
-  ```powershell
-  .\photac.exe path\to\photo.png
-  ```
-- **Toolbar**: Organized into fixed zones (File Info, Zoom & View, Transform, Edit/Copy/`⋯` More Actions, and Display/Window controls). Secondary tools (Resize, Save As, Rename, Reveal in Explorer, Wallpaper, Print, Delete) live in the `⋯` overflow menu.
+- **Open photos**: Double-click any associated image, drag and drop an image or folder onto the Photac window, or press `Ctrl+O`.
+- **Toolbar**: Organized into fixed sections (File Info, Zoom & View, Transform, Edit/Copy/`⋯` More Actions, and Display/Window controls). Secondary tools (Resize, Save As, Rename, Reveal in Explorer, Wallpaper, Print, Delete) live in the `⋯` menu.
+- **Updates & Repair**: Photac silently checks for updates on startup. When a new version is available, click **Update to vX.Y.Z** on the bottom-right status bar (or click `Photac vX.Y.Z` to manually check or run **Repair / Reinstall** without losing settings).
 
 ### Keyboard Shortcuts
 
@@ -164,4 +159,4 @@ Photac/
 
 ## License
 
-No `LICENSE` file is currently committed in this repository. Add a license (e.g., MIT or Apache-2.0) before publishing public releases.
+Licensed under the [MIT License](LICENSE).

@@ -215,10 +215,7 @@ pub fn register_as_default_photo_viewer() -> Result<(), String> {
         use windows::Win32::System::Registry::{
             RegCloseKey, RegCreateKeyW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, REG_DWORD, REG_SZ,
         };
-        use windows::Win32::UI::Shell::{
-            SHChangeNotify, ShellExecuteW, SHCNE_ASSOCCHANGED, SHCNF_IDLIST,
-        };
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 
         let exe = std::env::current_exe()
             .map_err(|e| format!("Failed to locate current executable: {e}"))?;
@@ -367,20 +364,6 @@ pub fn register_as_default_photo_viewer() -> Result<(), String> {
         // Notify Windows Explorer to refresh associations & icons
         unsafe {
             SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
-        }
-
-        // Open Windows Default Apps Settings so user can pick Photac immediately
-        let verb_w = to_wide("open");
-        let uri_w = to_wide("ms-settings:defaultapps");
-        unsafe {
-            ShellExecuteW(
-                None,
-                PCWSTR(verb_w.as_ptr()),
-                PCWSTR(uri_w.as_ptr()),
-                PCWSTR::null(),
-                PCWSTR::null(),
-                SW_SHOWNORMAL,
-            );
         }
 
         Ok(())

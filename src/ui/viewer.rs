@@ -81,7 +81,7 @@ impl PhotacApp {
                 ui.add_space(8.0);
 
                 let reg_label = if self.default_viewer_registered {
-                    "Default Viewer Registered • Open Settings"
+                    "Default Viewer Registered (Re-register)"
                 } else {
                     "Register as Windows Default Photo Viewer"
                 };
@@ -563,7 +563,7 @@ impl PhotacApp {
 
         // Overflow "More Actions" dropdown menu (flat rectangular, 1px hairline border)
         if self.more_menu_open && self.current_image.is_some() && more_btn_rect != Rect::NOTHING {
-            let menu_w = 228.0;
+            let menu_w = 252.0;
             let menu_x = (more_btn_rect.right() - menu_w)
                 .max(4.0)
                 .min(screen.right() - menu_w - 4.0);
@@ -631,7 +631,7 @@ impl PhotacApp {
                                     );
                                     let lbl_pos = pos2(
                                         rect.left() + 32.0,
-                                        (rect.center().y - lbl_galley.size().y * 0.5).round(),
+                                        (rect.center().y - lbl_galley.size().y * 0.5 - 1.0).round(),
                                     );
                                     painter.galley(lbl_pos, lbl_galley, fg);
 
@@ -641,11 +641,22 @@ impl PhotacApp {
                                             FontId::monospace(10.5),
                                             palette.text_muted,
                                         );
-                                        let sc_pos = pos2(
-                                            rect.right() - 8.0 - sc_galley.size().x,
-                                            (rect.center().y - sc_galley.size().y * 0.5).round(),
+                                        let sc_bounds = sc_galley.mesh_bounds;
+                                        let sc_x = if sc_bounds.is_positive() {
+                                            (rect.right() - 8.0 - sc_bounds.right()).round()
+                                        } else {
+                                            (rect.right() - 8.0 - sc_galley.size().x).round()
+                                        };
+                                        let sc_y = if sc_bounds.is_positive() {
+                                            (rect.center().y - sc_bounds.center().y).round()
+                                        } else {
+                                            (rect.center().y - sc_galley.size().y * 0.5).round()
+                                        };
+                                        painter.galley(
+                                            pos2(sc_x, sc_y),
+                                            sc_galley,
+                                            palette.text_muted,
                                         );
-                                        painter.galley(sc_pos, sc_galley, palette.text_muted);
                                     }
                                 }
                                 resp.clicked()
@@ -1584,7 +1595,7 @@ impl PhotacApp {
 
                                 ui.add_space(4.0);
                                 let reg_label = if self.default_viewer_registered {
-                                    "Default Viewer Registered (Settings)"
+                                    "Default Viewer Registered (Re-register)"
                                 } else {
                                     "Register as Default Photo Viewer"
                                 };

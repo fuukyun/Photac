@@ -339,7 +339,10 @@ impl PhotacApp {
         match platform::register_as_default_photo_viewer() {
             Ok(()) => {
                 self.default_viewer_registered = true;
-                self.show_toast("Registered! Pick Photac in Windows Default Apps", false);
+                self.show_toast(
+                    "Registered! You can now pick Photac in Windows Default Apps",
+                    false,
+                );
             }
             Err(e) => self.show_toast(e, true),
         }
